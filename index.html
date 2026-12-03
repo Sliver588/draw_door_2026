@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="門片圖">
+<meta name="format-detection" content="telephone=no">
+<title>報價單門片圖產生器</title>
+<style>
+ *{box-sizing:border-box}
+ html{-webkit-text-size-adjust:100%}
+ body{font-family:"PingFang TC","Heiti TC","Microsoft JhengHei",sans-serif;margin:0;background:#f3f3f3;color:#222;
+      padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+ .wrap{display:flex;gap:16px;padding:12px;flex-wrap:wrap;align-items:flex-start}
+ .panel{background:#fff;border:1px solid #ccc;border-radius:8px;padding:12px;width:400px;max-width:100%}
+ .preview{flex:1;min-width:0}
+ label{display:block;margin-top:10px;font-size:14px;font-weight:bold}
+ /* iOS:字級 <16px 時點輸入框會自動放大,固定 16px */
+ input,textarea,select{width:100%;font-size:16px;padding:8px;font-family:inherit;border:1px solid #bbb;border-radius:6px;background:#fff;color:#222;-webkit-appearance:none;appearance:none}
+ select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23555' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:30px}
+ input[type=checkbox]{width:22px;height:22px;margin:0 8px 0 0;-webkit-appearance:checkbox;appearance:auto;flex:none}
+ input[type=file]{padding:6px;font-size:15px}
+ .chk{font-weight:normal;display:flex;align-items:center;margin-top:8px;min-height:36px}
+ textarea{height:90px;resize:vertical}
+ .row2{display:flex;gap:8px}.row2>div{flex:1;min-width:0}
+ button{margin-top:10px;padding:12px 14px;font-size:16px;cursor:pointer;border:1px solid #aaa;border-radius:8px;background:#fafafa;color:#222;min-height:44px;-webkit-tap-highlight-color:transparent}
+ .primary{background:#0a64c8;color:#fff;border:0}
+ .btns{display:flex;gap:8px}.btns button{flex:1}
+ canvas{background:#fff;border:1px solid #999;max-width:100%;height:auto;display:block}
+ small{color:#666;font-weight:normal}
+ fieldset{margin-top:12px;border:1px solid #bbb;border-radius:6px;min-width:0}
+ legend{font-weight:bold;font-size:14px}
+ #calcOut{background:#f6f9ff;border:1px dashed #6a8fd0;padding:6px;margin-top:8px;font-size:14px;white-space:pre-wrap;min-height:20px;word-break:break-all}
+ #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 16px;border-radius:20px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30;max-width:90vw;text-align:center}
+ #toast.on{opacity:1}
+ #ov{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20;padding:16px}
+ #ov.on{display:flex}
+ #ov img{max-width:100%;max-height:72vh;background:#fff;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+ #ov p{color:#fff;font-size:16px;text-align:center;margin:12px 0 0}
+ #ov button{min-width:140px}
+ /* 手機直立:預覽固定在上方,下方捲動編輯 */
+ @media (max-width:820px){
+  .wrap{flex-direction:column;padding:8px;gap:8px}
+  .preview{order:-1;position:sticky;top:0;z-index:5;width:100%;background:#f3f3f3;padding:4px 0 6px;
+           padding-top:max(4px,env(safe-area-inset-top))}
+  .preview canvas{max-height:34vh;width:auto;margin:0 auto}
+  .panel{width:100%}
+ }
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="panel">
+  <fieldset>
+   <legend>① 載入圖形 / 範例</legend>
+   <label>從相簿或檔案選取圖片<br><small>選了之後,會用這張圖取代自動繪製的門片圖(下方分區、註記、把手會暫時不用)</small></label>
+   <input id="img" type="file" accept="image/*">
+   <div class="row2">
+    <div><button id="imgClear" type="button" style="width:100%">清除圖檔</button></div>
+    <div><small id="imgState" style="display:block;margin-top:22px">未載入圖檔</small></div>
+   </div>
+   <label>或載入範例</label>
+   <select id="preset">
+    <option value="">-- 選一個範例 --</option>
+    <option value="a">單片:百框+清玻(含把手)</option>
+    <option value="b">五區分割:銀霞+自備板</option>
+    <option value="c">上中下三區:銀波花+長虹+銀波花</option>
+    <option value="d">長虹 / 左右清玻 / 長虹</option>
+    <option value="e">左中右不同內材</option>
+   </select>
+  </fieldset>
+
+  <label>標題(畫面左上,可留白)</label>
+  <input id="title" value="C8 百框+清玻">
+
+  <div class="row2">
+   <div><label>完成寬 W (mm)</label><input id="W" type="number" inputmode="decimal" value="907"></div>
+   <div><label>完成高 H (mm)</label><input id="H" type="number" inputmode="decimal" value="2485"></div>
+  </div>
+  <div class="row2">
+   <div><label>片數標示</label><input id="qty" value="×1片"></div>
+   <div><label>&nbsp;</label>
+    <label class="chk"><input type="checkbox" id="hideDim">不顯示尺寸</label></div>
+  </div>
+
+  <label>分區(由上到下,每行一區)<br>
+   <small>格式:<b>高度比例|文字1,文字2,文字3|欄寬比例</b><br>
+   文字用逗號分隔 = 由左到右各欄不同內材;欄寬比例可省略(預設等寬),例 1:2:1<br>
+   範例:<br>3|強化長虹<br>4|強化清玻,強化清玻<br>2|銀波花,長虹,銀波花|1:2:1</small></label>
+  <textarea id="rows" style="height:110px" autocapitalize="off" autocorrect="off" spellcheck="false">1|強化清玻</textarea>
+
+  <label>左上註記(每行一項)</label>
+  <textarea id="tags" autocorrect="off" spellcheck="false">※快拆
+※凹凸正面</textarea>
+
+  <div class="row2">
+   <div><label>把手高度 (mm,0=不畫)</label><input id="hh" type="number" inputmode="decimal" value="1000"></div>
+   <div><label>把手位置</label>
+    <select id="hside"><option value="L">左側</option><option value="R">右側</option></select></div>
+  </div>
+
+  <fieldset>
+   <legend>② 尺寸計算(輸入數值自動算)</legend>
+   <small>W = (實內寬度 + 重疊處寬度 × 處數) ÷ 片數,小數捨去<br>
+   H = 實內高度 − 軌道高度 − 上下縫</small>
+   <div class="row2">
+    <div><label>實內寬度</label><input id="iw" type="number" inputmode="decimal" step="any" placeholder="1810"></div>
+    <div><label>重疊處寬度</label><input id="ow" type="number" inputmode="decimal" step="any" placeholder="25"></div>
+   </div>
+   <div class="row2">
+    <div><label>重疊處數</label><input id="on" type="number" inputmode="decimal" step="any" placeholder="1"></div>
+    <div><label>片數</label><input id="pn" type="number" inputmode="decimal" step="any" placeholder="2"></div>
+   </div>
+   <div class="row2">
+    <div><label>實內高度</label><input id="ih" type="number" inputmode="decimal" step="any" placeholder="2430"></div>
+    <div><label>軌道高度</label><input id="rh" type="number" inputmode="decimal" step="any" placeholder="15"></div>
+   </div>
+   <div class="row2">
+    <div><label>上下縫</label><input id="gp" type="number" inputmode="decimal" step="any" placeholder="17"></div>
+    <div></div>
+   </div>
+   <div id="calcOut">(尚未輸入)</div>
+   <label class="chk"><input type="checkbox" id="calcApply" checked>計算結果自動填入「完成寬 / 完成高」</label>
+   <label class="chk"><input type="checkbox" id="calcNotes" checked>把計算式放進右側說明</label>
+  </fieldset>
+
+  <label>右側補充說明(純文字,接在計算式後面)</label>
+  <textarea id="notes" style="height:110px" placeholder="例:(請勿選連動方向)"></textarea>
+
+  <div class="row2">
+   <div><label>文字大小</label><input id="fs" type="number" inputmode="numeric" value="26"></div>
+   <div><label>線條粗細</label><input id="lw" type="number" inputmode="numeric" value="2" min="1" max="6"></div>
+   <div><label>說明距離(cm)</label><input id="gap" type="number" inputmode="decimal" value="1.5" step="0.1" min="0"></div>
+  </div>
+
+  <div class="btns">
+   <button class="primary" id="dl" type="button">儲存圖片</button>
+   <button id="cp" type="button">複製圖片</button>
+  </div>
+  <button id="reset" type="button" style="width:100%">清除所有欄位(回到預設)</button>
+  <div><small>修改任何欄位,上方/右方圖會即時更新;欄位內容會自動記住。</small></div>
+ </div>
+
+ <div class="preview">
+  <canvas id="c" width="1100" height="680"></canvas>
+ </div>
+</div>
+
+<div id="ov">
+ <img id="ovImg" alt="門片圖">
+ <p>長按圖片 →「加入照片」或「分享」</p>
+ <button id="ovClose" type="button">關閉</button>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+// iOS 沒有標楷體,依序改用 iOS / Mac 內建楷體或蘋方
+const FONT='"DFKai-SB","標楷體","BiauKai","Kaiti TC","STKaiti","PingFang TC","Heiti TC","Microsoft JhengHei",sans-serif';
+let userImg=null;
+
+function toast(msg){
+  const t=$('toast');t.textContent=msg;t.classList.add('on');
+  clearTimeout(toast.tm);toast.tm=setTimeout(()=>t.classList.remove('on'),2400);
+}
+
+function arrow(x1,y1,x2,y2){
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1),s=10;
+  for(const [px,py,d] of [[x2,y2,0],[x1,y1,Math.PI]]){
+    ctx.beginPath();
+    ctx.moveTo(px,py);ctx.lineTo(px-s*Math.cos(a+d-0.4),py-s*Math.sin(a+d-0.4));
+    ctx.moveTo(px,py);ctx.lineTo(px-s*Math.cos(a+d+0.4),py-s*Math.sin(a+d+0.4));
+    ctx.stroke();
+  }
+}
+const fmt=x=>Math.round(x*100)/100;
+const num=id=>{const v=$(id).value.trim();return v===''?null:parseFloat(v);};
+
+// ---- 尺寸計算 ----
+function calc(){
+  const lines=[];let resW=null,resH=null;
+  const iw=num('iw'),ow=num('ow')||0,on=num('on')||0,pn=num('pn');
+  if(iw!==null&&!isNaN(iw)&&pn){
+    const raw=(iw+ow*on)/pn;
+    resW=Math.floor(raw+1e-9);
+    const mid=(ow&&on)?` + ${ow}(重疊)×${on}處`:'';
+    lines.push(`W = (${iw}${mid}) ÷ ${pn}片 = ${fmt(raw)} → ${resW} mm`);
+  }
+  const ih=num('ih'),rh=num('rh')||0,gp=num('gp')||0;
+  if(ih!==null&&!isNaN(ih)){
+    resH=fmt(ih-rh-gp);
+    lines.push(`H = ${ih} - ${rh}(軌道) - ${gp}(上下縫) = ${resH} mm`);
+  }
+  $('calcOut').textContent=lines.length?lines.join('\n'):'(尚未輸入)';
+  return {lines,resW,resH};
+}
+
+// ---- 分區解析 ----
+function parseRows(){
+  const out=$('rows').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{
+    const p=s.split(/[|｜]/);
+    const r=parseFloat(p[0])||1;
+    let texts=(p[1]||'').split(/[,，、]/).map(t=>t.trim());
+    let widths=null;
+    if(p[2]){
+      const f=p[2].trim();
+      if(/[:：]/.test(f)) widths=f.split(/[:：]/).map(x=>parseFloat(x)||1);
+      else if(/^\d+$/.test(f)&&texts.length===1) texts=Array(Math.min(8,parseInt(f))).fill(texts[0]); // 舊格式相容
+    }
+    if(!widths||widths.length!==texts.length) widths=texts.map(()=>1);
+    return {r,texts,widths};
+  });
+  if(!out.length) out.push({r:1,texts:[''],widths:[1]});
+  return out;
+}
+
+function draw(){
+  const fs=+$('fs').value||26, lw=+$('lw').value||2;
+  const c=calc();
+  if(c.resW!==null&&$('calcApply').checked) $('W').value=c.resW;
+  if(c.resH!==null&&$('calcApply').checked) $('H').value=c.resH;
+  const W=+$('W').value||800,H=+$('H').value||2000;
+  const hide=$('hideDim').checked;
+
+  // ---- 先算版面 ----
+  let x0=130,y0=80,dh=520,dw;
+  if(userImg){
+    const s=Math.min(430/userImg.width,520/userImg.height);
+    dw=userImg.width*s;dh=userImg.height*s;x0=70;
+  }else{
+    dw=dh*W/H;dw=Math.max(150,Math.min(400,dw));
+  }
+  let text='';
+  if($('calcNotes').checked&&c.lines.length) text='完成R寸:\n'+c.lines.join('\n')+'\n';
+  const extra=$('notes').value;
+  if(extra.trim()) text+=(text?'\n':'')+extra;
+  const noteLines=text?text.split('\n'):[];
+
+  const gapCm=parseFloat($('gap').value);
+  const gapPx=Math.round((isNaN(gapCm)?1.5:gapCm)*37.8); // 96dpi:1cm≈37.8px
+  const hx=x0+dw+30;
+  const hh0=+$('hh').value;
+  let right=x0+dw;
+  ctx.font=`bold ${fs+2}px ${FONT}`;
+  if(!hide) right=Math.max(right,hx+12+ctx.measureText('H '+H).width);
+  ctx.font=`${fs+2}px ${FONT}`;
+  right=Math.max(right,x0+dw+20+ctx.measureText($('qty').value).width);
+  if(!userImg&&hh0>0&&$('hside').value==='R'&&!hide){
+    ctx.font=`${fs-4}px ${FONT}`;
+    right=Math.max(right,x0+dw+4+ctx.measureText('把手 '+hh0+'mm').width);
+  }
+  const notesX=right+gapPx;
+  ctx.font=`${fs}px ${FONT}`;
+  const maxLW=noteLines.reduce((m,l)=>Math.max(m,ctx.measureText(l).width),0);
+  // iOS 畫布寬度有上限,避免說明過長時畫布失效
+  cv.width=Math.min(4000,Math.max(760,Math.ceil(notesX+maxLW+30)));
+
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineWidth=lw;
+  ctx.textBaseline='middle';
+
+  ctx.font=`bold ${fs+4}px ${FONT}`;ctx.textAlign='left';
+  ctx.fillText($('title').value,30,34);
+
+  if(userImg){
+    ctx.drawImage(userImg,x0,y0,dw,dh);
+  }else{
+    ctx.strokeRect(x0,y0,dw,dh);
+    const rows=parseRows();
+    const sum=rows.reduce((a,b)=>a+b.r,0);
+    let y=y0;
+    ctx.font=`${fs-2}px ${FONT}`;ctx.textAlign='center';
+    rows.forEach((row,i)=>{
+      const rh=dh*row.r/sum;
+      if(i>0){ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+dw,y);ctx.stroke();}
+      const ws=row.widths.reduce((a,b)=>a+b,0);
+      let x=x0;
+      row.texts.forEach((t,k)=>{
+        const cw=dw*row.widths[k]/ws;
+        if(k>0){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+rh);ctx.stroke();}
+        const cx=x+cw/2;
+        const chars=[...t];
+        if(chars.length>1&&ctx.measureText(t).width>cw*0.85){
+          chars.forEach((ch,j)=>ctx.fillText(ch,cx,y+rh/2-(chars.length-1)*fs/2+j*fs));
+        }else{
+          ctx.fillText(t,cx,y+rh/2);
+        }
+        x+=cw;
+      });
+      y+=rh;
+    });
+
+    // 左上註記
+    ctx.textAlign='left';ctx.font=`${fs-2}px ${FONT}`;
+    $('tags').value.split('\n').filter(s=>s.trim()).forEach((t,i)=>{
+      const tx=20+i*(fs+4);
+      [...t].forEach((ch,j)=>ctx.fillText(ch,tx,y0+16+j*fs));
+    });
+
+    // 把手
+    const hh=+$('hh').value;
+    if(hh>0){
+      const hy=y0+dh-dh*hh/H;
+      const left=$('hside').value==='L';
+      const bx=left?x0+4:x0+dw-16;
+      ctx.fillRect(bx,hy-14,12,28);
+      if(!hide){
+        if(left){
+          const ax=x0-24;
+          arrow(ax,y0+dh,ax,hy);
+          ctx.save();ctx.translate(ax-6,(y0+dh+hy)/2);ctx.rotate(-Math.PI/2);
+          ctx.textAlign='center';ctx.font=`${fs-4}px ${FONT}`;ctx.fillText(hh+'mm',0,0);ctx.restore();
+        }else{
+          ctx.textAlign='left';ctx.font=`${fs-4}px ${FONT}`;
+          ctx.fillText('把手 '+hh+'mm',x0+dw+4,hy);
+        }
+      }
+    }
+  }
+
+  if(!hide){
+    ctx.textAlign='center';ctx.font=`bold ${fs+2}px ${FONT}`;
+    ctx.fillText('W '+W,x0+dw/2,y0+dh+34);
+    arrow(x0,y0+dh+14,x0+dw,y0+dh+14);
+    arrow(hx,y0,hx,y0+dh);
+    ctx.textAlign='left';
+    ctx.fillText('H '+H,hx+12,y0+dh/2);
+  }
+  ctx.textAlign='left';ctx.font=`${fs+2}px ${FONT}`;
+  ctx.fillText($('qty').value,x0+dw+20,y0+dh+34);
+
+  ctx.textAlign='left';ctx.font=`${fs}px ${FONT}`;
+  noteLines.forEach((l,i)=>ctx.fillText(l,notesX,y0+10+i*fs*1.5));
+  save();
+}
+
+// ---- 自動記住欄位(Safari 關掉分頁後不會遺失)----
+const KEY='doorDrawing.v1';
+const FIELDS=['title','W','H','qty','hideDim','rows','tags','hh','hside','iw','ow','on','pn','ih','rh','gp','calcApply','calcNotes','notes','fs','lw','gap'];
+const DEFAULTS={};
+FIELDS.forEach(k=>{const el=$(k);DEFAULTS[k]=el.type==='checkbox'?el.checked:el.value;});
+let saveTm;
+function save(){
+  clearTimeout(saveTm);
+  saveTm=setTimeout(()=>{
+    try{const o={};FIELDS.forEach(k=>{const el=$(k);o[k]=el.type==='checkbox'?el.checked:el.value;});
+        localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}
+  },300);
+}
+function load(){
+  try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return;
+      FIELDS.forEach(k=>{if(k in o){const el=$(k);if(el.type==='checkbox')el.checked=!!o[k];else el.value=o[k];}});}catch(e){}
+}
+
+// ---- 範例 ----
+const presets={
+ a:{title:'C8 百框+清玻',W:907,H:2485,qty:'×1片',rows:'1|強化清玻',tags:'※快拆',hh:1000,hside:'L',
+    notes:'W 907 (照做)\nH 2500 軌下-15 -17縫 = 2485'},
+ b:{title:'',W:800,H:2020,qty:'×1片',rows:'1|強化銀霞\n1|自備板\n1|自備板\n1|自備板\n1|強化銀霞',tags:'※凹凸正面\n※快拆',hh:1010,hside:'L',
+    notes:'門高 1950 + 縫40 + 下拉30\nH = 2020 mm (完R)'},
+ c:{title:'C20 墨明色框',W:965,H:2179,qty:'×2片',rows:'1|強化銀波花\n3|強化長虹\n1|強化銀波花',tags:'※快拆\n※凹凸',hh:0,hside:'L',
+    notes:'若須調整尺寸及區隔高度,請告知\n再為您更新報價單。'},
+ d:{title:'',W:900,H:2300,qty:'×1片',rows:'3|強化長虹\n4|強化清玻,強化清玻\n3|強化長虹',tags:'',hh:0,hside:'L',notes:''},
+ e:{title:'',W:1000,H:2300,qty:'×1片',rows:'3|強化銀波花,強化長虹,強化銀波花|1:2:1\n5|強化清玻,強化長虹,強化清玻|1:2:1',tags:'※快拆',hh:0,hside:'L',notes:''}
+};
+function clearImg(){userImg=null;$('img').value='';$('imgState').textContent='未載入圖檔';}
+$('preset').addEventListener('change',e=>{
+  const p=presets[e.target.value];if(!p)return;
+  for(const k of ['title','W','H','qty','rows','tags','hh','hside','notes'])$(k).value=p[k];
+  $('calcApply').checked=false; // 範例的 W/H 不被計算結果覆蓋
+  clearImg();draw();
+});
+$('reset').addEventListener('click',()=>{
+  FIELDS.forEach(k=>{const el=$(k);if(el.type==='checkbox')el.checked=DEFAULTS[k];else el.value=DEFAULTS[k];});
+  $('preset').value='';clearImg();draw();toast('已回到預設值');
+});
+
+// ---- 載入圖片(iPhone 相簿的 HEIC 由 Safari 自動轉檔)----
+$('img').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{userImg=im;$('imgState').textContent='已載入:'+f.name;draw();};
+  im.onerror=()=>toast('這個檔案無法讀取,請改選 JPG / PNG 圖片');
+  im.src=URL.createObjectURL(f);
+});
+$('imgClear').addEventListener('click',()=>{clearImg();draw();});
+
+document.querySelectorAll('input,textarea,select').forEach(el=>{
+  if(el.id==='img'||el.id==='preset')return;
+  el.addEventListener('input',draw);el.addEventListener('change',draw);
+});
+
+// ---- 儲存 / 複製 ----
+function fileName(){
+  const n=($('title').value||'門片圖').replace(/[\\/:*?"<>|]/g,'_');
+  return n+'_'+$('W').value+'x'+$('H').value+'.jpg';
+}
+const jpgBlob=()=>new Promise(r=>cv.toBlob(r,'image/jpeg',0.95));
+const pngBlob=()=>new Promise(r=>cv.toBlob(r,'image/png'));
+
+function showOverlay(){
+  $('ovImg').src=cv.toDataURL('image/jpeg',0.95);
+  $('ov').classList.add('on');
+}
+$('ovClose').addEventListener('click',()=>$('ov').classList.remove('on'));
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')$('ov').classList.remove('on');});
+
+$('dl').addEventListener('click',async()=>{
+  const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  // iOS:優先用分享面板(可直接「儲存影像」到照片、傳 LINE)
+  try{
+    const b=await jpgBlob();
+    const file=new File([b],fileName(),{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file]});
+      return;
+    }
+    let framed=true;try{framed=window.top!==window.self;}catch(_){}
+    if(!isIOS&&!framed){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(b);a.download=fileName();
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+      return;
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError')return; // 使用者取消分享
+  }
+  showOverlay(); // 後備:顯示圖片,長按儲存
+});
+
+$('cp').addEventListener('click',async()=>{
+  // iOS Safari 必須在點擊當下建立 ClipboardItem,內容用 Promise 傳入
+  try{
+    if(!window.ClipboardItem||!navigator.clipboard||!navigator.clipboard.write) throw 0;
+    await navigator.clipboard.write([new ClipboardItem({'image/png':pngBlob()})]);
+    toast('已複製,可到 LINE / 備忘錄 貼上');
+  }catch(e){
+    showOverlay();toast('無法直接複製,請長按圖片選「拷貝」');
+  }
+});
+
+load();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(draw);
+draw();
+}
+</script>
+</body>
+</html>
